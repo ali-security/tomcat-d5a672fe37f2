@@ -359,6 +359,28 @@ public class TestSsl extends TomcatBaseTest {
         client.disconnect();
         client.reset();
 
+        // Host names are case insensitive. With the default configuration being
+        // the one associated with the SNI host name, an upper case form of a
+        // host name that has its own configuration must still be rejected.
+        sslSocket = (SSLSocket) clientSSLSocketFactory.createSocket("localhost", getPort());
+        params = sslSocket.getSSLParameters();
+        params.setServerNames(serverNames);
+        sslSocket.setSSLParameters(params);
+
+        // @formatter:off
+        client.setRequest(new String[] {
+                "GET /examples/servlets/servlet/HelloWorldExample HTTP/1.1" + CRLF +
+                    "Host: FooBar" + CRLF +
+                    "Connection: Close" + CRLF +
+                    CRLF
+                });
+        // @formatter:on
+        client.connect(sslSocket);
+        client.processRequest(true);
+
+        Assert.assertTrue(client.isResponse400());
+        client.disconnect();
+        client.reset();
         Assert.assertTrue(tomcat.getConnector().setProperty("defaultSSLHostConfigName", "_default_"));
 
         Assert.assertTrue(tomcat.getConnector().setProperty("strictSni", "false"));
