@@ -832,6 +832,29 @@ class Stream extends AbstractNonZeroStream implements HeaderEmitter {
             handler.closeConnection(http2Exception);
         }
         recycle();
+        // If processing of this stream has not started, it never will
+        handler.discardQueuedStream(this);
+    }
+
+
+    /*
+     * Clean up as close() does for a stream that will never be processed but without sending a reset: cancel any
+     * allocation requests, update the connection flow control window for any DATA that was received but will never be
+     * read and then replace the stream.
+     */
+    final void closeWithoutReset() {
+        try {
+            cancelAllocationRequests();
+            if (inputBuffer != null) {
+                inputBuffer.swallowUnread();
+            }
+        } catch (IOException ioe) {
+            ConnectionException ce =
+                    new ConnectionException(sm.getString("stream.reset.fail", getConnectionId(), getIdAsString()),
+                            Http2Error.PROTOCOL_ERROR, ioe);
+            handler.closeConnection(ce);
+        }
+        recycle();
     }
 
 
