@@ -94,6 +94,23 @@ public class TestHttp2Sni extends Http2TestBase {
 
 
     /*
+     * Exploit: as above but using an absolute host name (trailing period) which must still be matched to the
+     * SSLHostConfig of the host name without the trailing period.
+     */
+    @Test
+    public void testAuthorityDoesNotMatchSniTrailingPeriod() throws Exception {
+        doSniConnect("localhost", true, "localhost");
+
+        sendGetRequestWithAuthority(3, "foobar.");
+
+        parser.readFrame();
+
+        String trace = output.getTrace();
+        Assert.assertTrue(trace, trace.contains("0-Goaway-[1]-[9]"));
+    }
+
+
+    /*
      * Control: the host name in the request matches the host name used for the TLS handshake so the request is
      * processed as normal.
      */
@@ -102,6 +119,24 @@ public class TestHttp2Sni extends Http2TestBase {
         doSniConnect("localhost", true);
 
         sendGetRequestWithAuthority(3, "localhost:" + getPort());
+
+        parser.readFrame();
+        parser.readFrame();
+
+        String trace = output.getTrace();
+        Assert.assertTrue(trace, trace.contains("3-HeadersStart\n3-Header-[:status]-[200]"));
+    }
+
+
+    /*
+     * Control: the host name in the request differs from the SNI host name only by case and a trailing period so it is
+     * the same host and the request is processed as normal.
+     */
+    @Test
+    public void testAuthorityMatchesSniMixedCaseTrailingPeriod() throws Exception {
+        doSniConnect("localhost", true);
+
+        sendGetRequestWithAuthority(3, "LocalHost.:" + getPort());
 
         parser.readFrame();
         parser.readFrame();
@@ -151,6 +186,12 @@ public class TestHttp2Sni extends Http2TestBase {
 
 
     private void doSniConnect(String sniHostName, boolean strictSni) throws Exception {
+        doSniConnect(sniHostName, strictSni, null);
+    }
+
+
+    private void doSniConnect(String sniHostName, boolean strictSni, String defaultSSLHostConfigName)
+            throws Exception {
         enableHttp2(200, true);
 
         Tomcat tomcat = getTomcatInstance();
@@ -159,6 +200,11 @@ public class TestHttp2Sni extends Http2TestBase {
         // Each of these host names has its own SSLHostConfig
         addSslHostConfig(tomcat, "localhost");
         addSslHostConfig(tomcat, "foobar");
+
+        if (defaultSSLHostConfigName != null) {
+            Assert.assertTrue(
+                    tomcat.getConnector().setProperty("defaultSSLHostConfigName", defaultSSLHostConfigName));
+        }
 
         configureAndStartWebApplication();
 
