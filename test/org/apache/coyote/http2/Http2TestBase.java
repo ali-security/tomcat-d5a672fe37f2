@@ -682,7 +682,16 @@ public abstract class Http2TestBase extends TomcatBaseTest {
         openClientConnection(tls, null);
     }
 
+    protected void openClientConnection(boolean tls, boolean autoAckSettings) throws IOException {
+        openClientConnection(tls, null, autoAckSettings);
+    }
+
     protected void openClientConnection(boolean tls, String sniHostName) throws IOException {
+        openClientConnection(tls, sniHostName, true);
+    }
+
+    protected void openClientConnection(boolean tls, String sniHostName, boolean autoAckSettings)
+            throws IOException {
         SocketFactory socketFactory = tls ? TesterSupport.configureClientSsl() : SocketFactory.getDefault();
         // Open a connection
         s = socketFactory.createSocket("localhost", getPort());
@@ -702,7 +711,7 @@ public abstract class Http2TestBase extends TomcatBaseTest {
         InputStream is = s.getInputStream();
 
         input = new TestInput(is);
-        output = new TestOutput();
+        output = new TestOutput(autoAckSettings);
         parser = new TesterHttp2Parser("-1", input, output);
         hpackEncoder = new HpackEncoder();
     }
@@ -1094,6 +1103,15 @@ public abstract class Http2TestBase extends TomcatBaseTest {
         private ByteBuffer bodyBuffer = null;
         private long bytesRead;
         private volatile HpackDecoder hpackDecoder = null;
+        private final boolean autoAckSettings;
+
+        public TestOutput() {
+            this(true);
+        }
+
+        public TestOutput(boolean autoAckSettings) {
+            this.autoAckSettings = autoAckSettings;
+        }
 
         public void setTraceBody(boolean traceBody) {
             this.traceBody = traceBody;
@@ -1225,7 +1243,9 @@ public abstract class Http2TestBase extends TomcatBaseTest {
                 trace.append("0-Settings-Ack\n");
             } else {
                 trace.append("0-Settings-End\n");
-                sendSettings(0, true);
+                if (autoAckSettings) {
+                    sendSettings(0, true);
+                }
             }
         }
 
